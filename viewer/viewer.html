@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>F1 Lap Telemetry</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        background: #1a1a1a;
+        color: #eee;
+        margin: 20px;
+      }
+      h1 {
+        margin: 0 0 10px;
+      }
+      #drop {
+        border: 2px dashed #555;
+        padding: 40px;
+        text-align: center;
+        margin: 20px 0;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      #drop.over {
+        border-color: #0f0;
+        background: #222;
+      }
+      .chart-container {
+        position: relative;
+        height: 200px;
+        margin-top: 10px;
+      }
+      canvas {
+        background: #111;
+        border-radius: 4px;
+      }
+      .charts {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .info {
+        color: #888;
+        font-size: 14px;
+      }
+      #status {
+        color: #0f0;
+        margin: 10px 0;
+      }
+      #status.error {
+        color: #f55;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>🏎️ F1 Lap Telemetry</h1>
+    <p class="info">Drag and drop a lap CSV file (or click to browse)</p>
+    <div id="drop">
+      Drop CSV file(s) here
+      <input
+        type="file"
+        id="fileinput"
+        accept=".csv"
+        multiple
+        style="display: none"
+      />
+    </div>
+    <div id="status"></div>
+    <div class="charts">
+      <div class="chart-container"><canvas id="speedChart"></canvas></div>
+      <div class="chart-container"><canvas id="rpmChart"></canvas></div>
+      <div class="chart-container"><canvas id="pedalChart"></canvas></div>
+      <div class="chart-container"><canvas id="gearChart"></canvas></div>
+      <div class="chart-container"><canvas id="steerChart"></canvas></div>
+    </div>
+
+    <script>
+      // Chart.js is loaded from a local copy (no CDN), so this works offline.
+      // Get it once with ./get-chartjs.sh (saves it as vendor/chart.umd.min.js).
+      const s = document.createElement("script");
+      s.src = "vendor/chart.umd.min.js";
+      s.onload = init;
+      s.onerror = () =>
+        status(
+          "ERROR: vendor/chart.umd.min.js not found. Run ./get-chartjs.sh in this folder once to download Chart.js.",
+          true,
+        );
+      document.head.appendChild(s);
+
+      const colors = ["#00ff88", "#44aaff", "#ffaa00", "#ff44ff", "#44ffff"];
+      let lapIndex = 0;
+      let speedChart, rpmChart, pedalChart, gearChart, steerChart;
+
+      function status(msg, isError) {
+        const el = document.getElementById("status");
+        el.textContent = msg;
+        el.classList.toggle("error", !!isError);
+      }
+
+      function init() {
+        status("Chart.js loaded — ready for CSV files");
+
+        speedChart = new Chart(document.getElementById("speedChart"), {
+          type: "scatter",
+          data: { datasets: [] },
+          options: makeOpts("Speed (km/h)"),
+        });
+
+        rpmChart = new Chart(document.getElementById("rpmChart"), {
+          type: "scatter",
+          data: { datasets: [] },
+          options: makeOpts("RPM", 0, 15000),
+        });
+
+        pedalChart = new Chart(document.getElementById("pedalChart"), {
+          type: "scatter",
+          data: { datasets: [] },
+          options: makeOpts("Throttle / Brake", 0, 1.05),
+        });
+
+        gearChart = new Chart(document.getElementById("gearChart"), {
+          type: "scatter",
+          data: { datasets: [] },
+          options: makeOpts("Gear", 0, 9),
+        });
+
+        steerChart = new Chart(document.getElementById("steerChart"), {
+          type: "scatter",
+          data: { datasets: [] },
+          options: makeOpts("Steering", -1, 1),
+        });
+      }
+
+      function makeOpts(title, yMin, yMax) {
+        const opts = {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: {
+            legend: { labels: { color: "#ccc" } },
+            title: { display: true, text: title, color: "#ccc" },
+          },
+          scales: {
+            x: {
+              type: "linear",
+              title: { display: true, text: "Distance (m)", color: "#888" },
+              ticks: { color: "#888" },
+              grid: { color: "#333" },
+            },
+            y: {
+              ticks: { color: "#888" },
+              grid: { color: "#333" },
+            },
+          },
+          elements: { point: { radius: 0 }, line: { borderWidth: 1.5 } },
+        };
+        if (yMin !== undefined) opts.scales.y.min = yMin;
+        if (yMax !== undefined) opts.scales.y.max = yMax;
+        return opts;
+      }
+
+      function parseCSV(text) {
+        const lines = text.trim().split("\n");
+        return lines
+          .slice(1)
+          .map((l) => {
+            const p = l.split(",").map(Number);
+            return {
+              distance: p[0],
+              speed: p[1],
+              throttle: p[2],
+              brake: p[3],
+              steer: p[4],
+              gear: p[5],
+              rpm: p[6],
+            };
+          })
+          .filter((d) => !isNaN(d.distance) && !isNaN(d.speed));
+      }
+
+      function addLap(name, data) {
+        if (!speedChart) {
+          status("Charts not ready — try again", true);
+          return;
+        }
+        if (data.length === 0) {
+          status("No valid data in CSV", true);
+          return;
+        }
+
+        const color = colors[lapIndex % colors.length];
+
+        speedChart.data.datasets.push({
+          label: name,
+          showLine: true,
+          borderColor: color,
+          pointRadius: 0,
+          borderWidth: 1.5,
+          data: data.map((d) => ({ x: d.distance, y: d.speed })),
+        });
+        speedChart.update();
+
+        rpmChart.data.datasets.push({
+          label: name,
+          showLine: true,
+          borderColor: color,
+          pointRadius: 0,
+          borderWidth: 1.5,
+          data: data.map((d) => ({ x: d.distance, y: d.rpm })),
+        });
+        rpmChart.update();
+
+        pedalChart.data.datasets.push({
+          label: name + " throttle",
+          showLine: true,
+          borderColor: color,
+          pointRadius: 0,
+          borderWidth: 1.5,
+          data: data.map((d) => ({ x: d.distance, y: d.throttle })),
+        });
+        pedalChart.data.datasets.push({
+          label: name + " brake",
+          showLine: true,
+          borderColor: "#ff4444",
+          borderDash: [4, 2],
+          pointRadius: 0,
+          borderWidth: 1.5,
+          data: data.map((d) => ({ x: d.distance, y: d.brake })),
+        });
+        pedalChart.update();
+
+        gearChart.data.datasets.push({
+          label: name,
+          showLine: true,
+          stepped: true,
+          borderColor: color,
+          pointRadius: 0,
+          borderWidth: 1.5,
+          data: data.map((d) => ({ x: d.distance, y: d.gear })),
+        });
+        gearChart.update();
+
+        steerChart.data.datasets.push({
+          label: name,
+          showLine: true,
+          borderColor: color,
+          pointRadius: 0,
+          borderWidth: 1.5,
+          data: data.map((d) => ({ x: d.distance, y: d.steer })),
+        });
+        steerChart.update();
+
+        lapIndex++;
+        status(
+          `✅ Loaded: ${name} (${data.length} points, ${data[0].distance.toFixed(0)}m - ${data[data.length - 1].distance.toFixed(0)}m)`,
+        );
+      }
+
+      function loadFiles(files) {
+        for (const file of files) {
+          if (!file.name.endsWith(".csv")) continue;
+          const reader = new FileReader();
+          reader.onload = () =>
+            addLap(file.name.replace(".csv", ""), parseCSV(reader.result));
+          reader.readAsText(file);
+        }
+      }
+
+      const drop = document.getElementById("drop");
+      drop.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        drop.classList.add("over");
+      });
+      drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+      drop.addEventListener("drop", (e) => {
+        e.preventDefault();
+        drop.classList.remove("over");
+        loadFiles(e.dataTransfer.files);
+      });
+      drop.addEventListener("click", () =>
+        document.getElementById("fileinput").click(),
+      );
+      document
+        .getElementById("fileinput")
+        .addEventListener("change", (e) => loadFiles(e.target.files));
+    </script>
+  </body>
+</html>
