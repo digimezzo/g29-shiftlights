@@ -1,0 +1,9 @@
+[package]
+name = "g29-shiftlights"
+version = "0.1.0"
+edition = "2021"
+description = "F1 22 / F1 25 telemetry to Logitech G29 RPM LEDs (core logic)"
+
+# The core has no dependencies on purpose: it builds and tests offline,
+# and the GTK/HID layers can be added on top later.
+[dependencies]

@@ -1,0 +1,17 @@
+[package]
+name = "g29-shiftlights-gui"
+version = "0.1.0"
+edition = "2021"
+description = "Libadwaita window for g29-shiftlights"
+
+[dependencies]
+g29-shiftlights = { path = ".." }
+# The GTK crates are added with `cargo add` so you get versions that match each
+# other and your system (see README.md, "Window"):
+#   cargo add gtk4 --rename gtk
+#   cargo add libadwaita --rename adw
+#   cargo add async-channel
+
+# Keeps this crate out of the parent's build, so `cargo test` in the parent
+# never needs GTK.
+[workspace]
