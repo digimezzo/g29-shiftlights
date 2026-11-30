@@ -12,21 +12,30 @@ window (`g29-shiftlights-gui`, in `gui/`). Both use the same core.
 Command-line version:
 
 ```bash
-sudo pacman -S --needed base-devel rustup libpulse
+sudo pacman -S --needed base-devel rustup libpulse curl
 rustup default stable
 ```
 
 | Package | Why |
 |---|---|
-| `base-devel` | C compiler and linker, needed by Rust |
+| `base-devel` | C compiler and linker, needed by Rust. Also includes `pkgconf`, which is used to find GTK when building the window |
 | `rustup` | Rust toolchain (`cargo`, `rustc`). Instead of `rustup` you can install `rust`, but not both |
 | `libpulse` | provides `paplay`, used for the shift beep (only needed for `--beep` / the beep switch; with PipeWire also install `pipewire-pulse` if you don't have it) |
+| `curl` | used by `viewer/get-chartjs.sh` to download Chart.js (`wget` works too). Usually already installed |
 
 Window version, additionally:
 
 ```bash
 sudo pacman -S --needed gtk4 libadwaita
 ```
+
+| Package | Why |
+|---|---|
+| `gtk4` | the GTK 4 toolkit, linked dynamically (it must also be installed to run the window) |
+| `libadwaita` | the GNOME widget library the window is built with (also needed at runtime) |
+
+For the lap viewer you also need a web browser (any one will do); `viewer/viewer.html` is
+an ordinary HTML page.
 
 No `hidapi` package is needed: the wheel is accessed directly through `/dev/hidrawN`.
 
@@ -153,6 +162,21 @@ cargo install --path gui        # installs `g29-shiftlights-gui`
 
 Make sure `~/.cargo/bin` is in your `PATH`.
 
+## Lap viewer
+
+Laps recorded with `--telemetry` (or the "Record laps" switch) can be compared in a browser.
+The viewer uses a local copy of Chart.js, so it works offline and doesn't depend on a CDN.
+Download that copy once:
+
+```bash
+cd viewer
+./get-chartjs.sh            # saves vendor/chart.umd.min.js (add a version to pin it: ./get-chartjs.sh 4.4.8)
+```
+
+Commit `viewer/vendor/chart.umd.min.js` to your repository, then open `viewer/viewer.html`
+in a browser and drop one or more lap CSV files onto it. Several laps are drawn on top of
+each other, per distance, for speed, RPM, throttle/brake, gear and steering.
+
 ## Layout
 
 | File | Purpose |
@@ -167,6 +191,7 @@ Make sure `~/.cargo/bin` is in your `PATH`.
 | `build.sh` | builds the command-line app and the window |
 | `src/main.rs` | command-line front end |
 | `tests/engine.rs` | end-to-end tests over loopback UDP |
+| `viewer/` | lap viewer (`viewer.html`) and `get-chartjs.sh`, which downloads Chart.js locally |
 | `gui/` | Libadwaita window (separate crate) |
 
 `cargo test` (in the project root) runs everything except the window.
