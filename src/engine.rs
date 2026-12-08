@@ -129,7 +129,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            laps_dir: PathBuf::from("laps"),
+            laps_dir: crate::paths::default_laps_dir(),
             startup_animation: true,
             flash_interval: FLASH_INTERVAL,
             telemetry_timeout: TELEMETRY_TIMEOUT,

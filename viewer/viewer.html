@@ -78,7 +78,8 @@
       // Chart.js is loaded from a local copy (no CDN), so this works offline.
       // Get it once with ./get-chartjs.sh (saves it as vendor/chart.umd.min.js).
       const s = document.createElement("script");
-      s.src = "vendor/chart.umd.min.js";
+      // (The g29-shiftlights window sets window.CHARTJS_SRC when it opens this page.)
+      s.src = window.CHARTJS_SRC || "vendor/chart.umd.min.js";
       s.onload = init;
       s.onerror = () =>
         status(
@@ -129,6 +130,13 @@
           data: { datasets: [] },
           options: makeOpts("Steering", -1, 1),
         });
+
+        // Laps handed over by the g29-shiftlights window ("Open in viewer").
+        if (Array.isArray(window.PRELOADED_LAPS)) {
+          for (const lap of window.PRELOADED_LAPS) {
+            addLap(lap.name, parseCSV(lap.csv));
+          }
+        }
       }
 
       function makeOpts(title, yMin, yMax) {

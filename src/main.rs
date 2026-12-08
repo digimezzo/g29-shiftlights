@@ -1,10 +1,13 @@
 //! Command-line front end: the Rust equivalent of `node main.js [--beep] [--telemetry]`.
 
 use std::net::UdpSocket;
+use std::path::PathBuf;
 use std::process::exit;
 
 use g29_shiftlights::beep::Beeper;
 use g29_shiftlights::engine::{self, Config, Control, EngineEvent, LedSink, NullSink};
+use g29_shiftlights::paths;
+use g29_shiftlights::settings::Settings;
 use g29_shiftlights::wheel::Wheel;
 
 const UDP_PORT: u16 = 20777;
@@ -12,10 +15,12 @@ const UDP_PORT: u16 = 20777;
 const USAGE: &str = "\
 Usage: g29-shiftlights [OPTIONS]
 
-  --beep         play a beep at the shift point (needs `paplay`)
-  --telemetry    save each lap to laps/<timestamp>_lap_NN.csv
-  --dry-run      don't use the wheel, just print what the LEDs would do
-  -h, --help     show this help
+  --beep            play a beep at the shift point (needs `paplay`)
+  --telemetry       save each lap as a CSV file
+  --laps-dir PATH   where laps are saved (default: the `laps_dir` setting, else
+                    ~/.local/share/g29-shiftlights/laps)
+  --dry-run         don't use the wheel, just print what the LEDs would do
+  -h, --help        show this help
 
 The wheel may be plugged in at any time; the app keeps looking for it.
 ";
@@ -44,13 +49,26 @@ fn install_signal_handlers() {
 }
 
 fn main() -> std::io::Result<()> {
-    let cfg = Config::default();
+    // The laps folder comes from the settings file (shared with the window); --laps-dir wins.
+    // --beep and --telemetry are only ever set explicitly on the command line.
+    let mut cfg = Config::default();
+    if let Some(dir) = Settings::load(&paths::settings_file()).laps_dir {
+        cfg.laps_dir = dir;
+    }
     let mut dry_run = false;
 
-    for arg in std::env::args().skip(1) {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
         match arg.as_str() {
             "--beep" => CONTROL.set_beep(true),
             "--telemetry" => CONTROL.set_record_laps(true),
+            "--laps-dir" => match args.next() {
+                Some(dir) => cfg.laps_dir = PathBuf::from(dir),
+                None => {
+                    eprintln!("--laps-dir needs a folder\n\n{USAGE}");
+                    exit(2);
+                }
+            },
             "--dry-run" => dry_run = true,
             "-h" | "--help" => {
                 print!("{USAGE}");

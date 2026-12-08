@@ -11,12 +11,22 @@
 //! * [`wheel`]  – G29 LED output through Linux hidraw
 //! * [`beep`]   – shift beep via `paplay`
 //! * [`timestamp`] – UTC timestamps for lap file names
+//!
+//! Files and settings:
+//! * [`paths`]       – config and data folders (XDG), default laps folder
+//! * [`settings`]    – saved settings (beep, record laps, laps folder)
+//! * [`lapfiles`]    – list the saved lap CSVs
+//! * [`viewer_page`] – open chosen laps in the browser viewer
 
 pub mod beep;
 pub mod engine;
 pub mod game;
+pub mod lapfiles;
 pub mod laps;
 pub mod leds;
 pub mod parser;
+pub mod paths;
+pub mod settings;
 pub mod timestamp;
+pub mod viewer_page;
 pub mod wheel;

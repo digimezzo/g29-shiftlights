@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
 # Builds g29-shiftlights (command line) and g29-shiftlights-gui (window) in release mode.
 #
-#   ./build.sh            build everything
+#   ./build.sh            build everything, always from the current source files
 #   ./build.sh --no-gui   command-line version only (no GTK needed)
 #   ./build.sh --test     run the tests before building
+#   ./build.sh --fast     skip the cleanup of old build files (see below)
+#
+# Cargo decides what to rebuild from file timestamps. Files copied or unzipped into the
+# project can look older than the last build, so Cargo may silently keep an old program.
+# To rule that out, this script first removes the old build files of this project's own
+# crates (the GTK and other dependencies stay cached, so it is still quick).
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 BUILD_GUI=1
 RUN_TESTS=0
+CLEAN=1
 
 usage() {
     cat <<'EOF'
@@ -17,6 +24,8 @@ Usage: ./build.sh [OPTIONS]
 
   --no-gui    build only the command-line version (no GTK needed)
   --test      run the tests before building
+  --fast      don't clear this project's old build files first (quicker, but Cargo
+              may keep an old program if files were copied in with old timestamps)
   -h, --help  show this help
 EOF
 }
@@ -25,6 +34,7 @@ for arg in "$@"; do
     case "$arg" in
         --no-gui) BUILD_GUI=0 ;;
         --test) RUN_TESTS=1 ;;
+        --fast) CLEAN=0 ;;
         -h | --help) usage; exit 0 ;;
         *) echo "unknown option: $arg" >&2; usage >&2; exit 2 ;;
     esac
@@ -48,6 +58,13 @@ if [ "$BUILD_GUI" = 1 ]; then
 fi
 
 # --- command line version ----------------------------------------------------
+
+if [ "$CLEAN" = 1 ]; then
+    say "Clearing old build files of this project (dependencies stay cached)"
+    # A failure here is harmless: the build below reports any real problem.
+    # (--release is needed: without it `cargo clean -p` only clears debug builds.)
+    cargo clean --release -p g29-shiftlights >/dev/null 2>&1 || true
+fi
 
 if [ "$RUN_TESTS" = 1 ]; then
     say "Running tests"
@@ -74,14 +91,22 @@ if [ "$BUILD_GUI" = 1 ]; then
     add_dep adw libadwaita --rename adw
     add_dep async-channel async-channel
 
+    if [ "$CLEAN" = 1 ]; then
+        # The window builds its own copy of the core library, so clear both.
+        (cd gui && cargo clean --release -p g29-shiftlights -p g29-shiftlights-gui >/dev/null 2>&1) || true
+    fi
+
     say "Building g29-shiftlights-gui (window)"
     (cd gui && cargo build --release)
 fi
 
 # --- done --------------------------------------------------------------------
 
+built_at() { date -r "$1" '+%H:%M:%S' 2>/dev/null || echo "?"; }
+
 say "Done"
-echo "  ./target/release/g29-shiftlights"
+echo "  ./target/release/g29-shiftlights   (built $(built_at target/release/g29-shiftlights))"
 if [ "$BUILD_GUI" = 1 ]; then
-    echo "  ./gui/target/release/g29-shiftlights-gui"
+    echo "  ./gui/target/release/g29-shiftlights-gui   (built $(built_at gui/target/release/g29-shiftlights-gui))"
 fi
+echo "  now: $(date '+%H:%M:%S')"
