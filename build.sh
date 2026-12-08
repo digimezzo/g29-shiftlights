@@ -43,6 +43,43 @@ done
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nerror: %s\n' "$*" >&2; exit 1; }
 
+# --- project layout ----------------------------------------------------------
+# Catches a half-updated project (a file copied to the wrong place, or only some of the
+# files copied) with a clear message, instead of dozens of compiler errors.
+
+check_layout() {
+    [ -f src/lib.rs ] && [ -f src/main.rs ] \
+        || die "src/lib.rs or src/main.rs is missing. Unzip the whole project again."
+
+    if grep -qE '\b(adw|gtk)::' src/main.rs; then
+        die "src/main.rs contains the WINDOW code, but it must be the command-line program.
+       The window code belongs in gui/src/main.rs.
+       Fix: move this file to gui/src/main.rs, then restore src/main.rs from the zip."
+    fi
+
+    local files=(src/main.rs)
+    if [ "$BUILD_GUI" = 1 ]; then
+        [ -f gui/src/main.rs ] || die "gui/src/main.rs is missing. Unzip the whole project again."
+        grep -qE '\badw::' gui/src/main.rs \
+            || die "gui/src/main.rs is not the window code (it should start with '//! Libadwaita window').
+       Fix: restore gui/src/main.rs from the zip."
+        files+=(gui/src/main.rs)
+    fi
+
+    # Every library module the programs use must be declared in src/lib.rs and exist.
+    local used module
+    used="$(grep -ohE 'g29_shiftlights::[a-z_0-9]+' "${files[@]}" | sed 's/.*:://' | sort -u || true)"
+    for module in $used; do
+        grep -qE "^pub mod ${module};" src/lib.rs \
+            || die "src/lib.rs does not declare the module '$module', which the programs use.
+       Your library files are from an older version. Fix: copy src/lib.rs and src/${module}.rs
+       (and the other src/*.rs files) from the latest zip."
+        [ -f "src/${module}.rs" ] || die "src/${module}.rs is missing. Copy it from the latest zip."
+    done
+}
+
+check_layout
+
 # --- prerequisites -----------------------------------------------------------
 
 command -v cargo >/dev/null 2>&1 \

@@ -150,15 +150,19 @@ Stop with Ctrl-C: the LEDs are turned off and the current lap is saved.
 ./gui/target/release/g29-shiftlights-gui
 ```
 
-(or `cd gui && cargo run --release`). The window shows:
+(or `cd gui && cargo run --release`). The window has two tabs, switched from the header bar:
 
+**Live**
 - the five LEDs live, RPM, gear and speed
 - the wheel / game / telemetry status
-- switches for the beep and lap recording. They are saved and come back the way you left
-  them the next time you start the app
+- the **Shift beep** switch
+
+**Laps**
+- the **Record laps** switch and the laps folder (an **Open** button shows it in your file manager)
 - a list of your 15 most recent laps (newest first). Tick one or more and press
-  **Open in viewer** to compare them in your browser; the "Laps folder" row has an **Open**
-  button for your file manager
+  **Open in viewer** to compare them in your browser
+
+Both switches are saved and come back the way you left them the next time you start the app.
 
 Closing the window turns the LEDs off.
 
@@ -241,6 +245,21 @@ cp viewer/vendor/chart.umd.min.js ~/.local/share/g29-shiftlights/vendor/
 ```
 
 If Chart.js can't be found, the window says so in a message.
+
+## Updating the project
+
+Update by unzipping the **whole** zip over the project folder, then build with `./build.sh`
+(not with a plain `cargo build`). Two details matter:
+
+- There are two files called `main.rs`: `src/main.rs` is the command-line program and
+  `gui/src/main.rs` is the window. Keep each in its own place.
+- The zip's `gui/Cargo.toml` has no GTK dependencies. `build.sh` adds them again with
+  `cargo add` (so it needs a network connection the first time after an update); a plain
+  `cargo build` in `gui/` would fail with "cannot find crate `adw` / `gtk` / `async_channel`".
+
+`build.sh` checks the layout first and says what is wrong if files are misplaced or only
+partly updated. It also clears the old build files of this project's own crates, so a
+changed file with an old timestamp can't be missed.
 
 ## Layout
 

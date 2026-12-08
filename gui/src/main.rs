@@ -74,15 +74,23 @@ fn build_ui(app: &adw::Application) {
     ));
     ui.refresh_laps();
 
+    // Two pages ("Live" and "Laps"), switched from the header bar, so neither gets tall.
+    let switcher = adw::ViewSwitcher::builder()
+        .stack(&ui.stack)
+        .policy(adw::ViewSwitcherPolicy::Wide)
+        .build();
+    let header = adw::HeaderBar::new();
+    header.set_title_widget(Some(&switcher));
+
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    root.append(&adw::HeaderBar::new());
+    root.append(&header);
     root.append(&ui.toasts);
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("G29 Shift Lights")
         .default_width(440)
-        .default_height(720)
+        .default_height(560)
         .content(&root)
         .build();
 
@@ -152,6 +160,7 @@ fn spawn_engine(
 /// All widgets that change while running, plus the toast overlay that is the window content.
 struct Ui {
     toasts: adw::ToastOverlay,
+    stack: adw::ViewStack,
     led_area: gtk::DrawingArea,
     mask: Rc<Cell<u8>>,
     rpm_label: gtk::Label,
@@ -184,7 +193,7 @@ impl Ui {
         let mask = Rc::new(Cell::new(0u8));
         let led_area = gtk::DrawingArea::builder()
             .content_width(300)
-            .content_height(60)
+            .content_height(52)
             .halign(gtk::Align::Center)
             .build();
         led_area.set_draw_func({
@@ -254,9 +263,9 @@ impl Ui {
             },
         );
 
+        // "Shift beep" is on the Live page; "Record laps" is on the Laps page (see below).
         let options = adw::PreferencesGroup::builder().title("Options").build();
         options.add(&beep_row);
-        options.add(&record_row);
 
         // --- recent laps ---
         let selected: Rc<RefCell<HashSet<PathBuf>>> = Rc::default();
@@ -292,12 +301,7 @@ impl Ui {
             }
         });
 
-        let laps_group = adw::PreferencesGroup::builder()
-            .title("Recent laps")
-            .description("Newest first")
-            .build();
-
-        // The two buttons are rows inside the group. (PreferencesGroup::set_header_suffix
+        // The buttons are rows inside the groups. (PreferencesGroup::set_header_suffix
         // would put them in the header, but it needs the libadwaita crate's `v1_1` feature,
         // which a plain `cargo add libadwaita` does not enable.)
         let folder_text = laps_dir.to_string_lossy().into_owned();
@@ -306,42 +310,47 @@ impl Ui {
             .subtitle(glib::markup_escape_text(folder_text.as_str()))
             .build();
         folder_row.add_suffix(&folder_button);
+
+        let recording = adw::PreferencesGroup::builder().title("Recording").build();
+        recording.add(&record_row);
+        recording.add(&folder_row);
+
         let viewer_row = adw::ActionRow::builder()
             .title("Compare in browser")
             .subtitle("Tick laps below, then open them in the viewer")
             .build();
         viewer_row.add_suffix(&open_button);
-        laps_group.add(&folder_row);
+
+        let laps_group = adw::PreferencesGroup::builder()
+            .title("Recent laps")
+            .description("Newest first")
+            .build();
         laps_group.add(&viewer_row);
 
-        // --- layout ---
-        let content = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(18)
-            .margin_top(18)
-            .margin_bottom(24)
-            .margin_start(18)
-            .margin_end(18)
-            .build();
-        content.append(&led_area);
-        content.append(&rpm_label);
-        content.append(&rev_bar);
-        content.append(&gear_speed);
-        content.append(&status);
-        content.append(&options);
-        content.append(&laps_group);
+        // --- layout: two pages, "Live" and "Laps" ---
+        let live = page_box();
+        live.append(&led_area);
+        live.append(&rpm_label);
+        live.append(&rev_bar);
+        live.append(&gear_speed);
+        live.append(&status);
+        live.append(&options);
 
-        let clamp = adw::Clamp::builder().maximum_size(480).child(&content).build();
-        let scroller = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .vexpand(true)
-            .child(&clamp)
-            .build();
+        let laps = page_box();
+        laps.append(&recording);
+        laps.append(&laps_group);
 
-        toasts.set_child(Some(&scroller));
+        let stack = adw::ViewStack::new();
+        let live_page = stack.add_titled(&scrolled_page(&live), Some("live"), "Live");
+        live_page.set_icon_name(Some("utilities-system-monitor-symbolic"));
+        let laps_page = stack.add_titled(&scrolled_page(&laps), Some("laps"), "Laps");
+        laps_page.set_icon_name(Some("view-list-symbolic"));
+
+        toasts.set_child(Some(&stack));
 
         Self {
             toasts,
+            stack,
             led_area,
             mask,
             rpm_label,
@@ -486,6 +495,28 @@ impl Ui {
         row.add_prefix(&check);
         row
     }
+}
+
+/// The vertical box that holds one page's groups.
+fn page_box() -> gtk::Box {
+    gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .margin_top(12)
+        .margin_bottom(18)
+        .margin_start(18)
+        .margin_end(18)
+        .build()
+}
+
+/// Wraps a page so it scrolls when the window is shorter than its content.
+fn scrolled_page(content: &gtk::Box) -> gtk::ScrolledWindow {
+    let clamp = adw::Clamp::builder().maximum_size(480).child(content).build();
+    gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .child(&clamp)
+        .build()
 }
 
 fn show_toast(toasts: &adw::ToastOverlay, text: &str) {
